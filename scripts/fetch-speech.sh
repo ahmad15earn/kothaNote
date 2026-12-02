@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Fetch the exact speech engine and Whisper Tiny model used by KothaNote.
+# Fetch the exact speech engine and on-device ASR model used by KothaNote.
 #
 # The AAR and model are large binary files, so they are not committed to git.
 # This script is used by CI and can be run locally before the first build:
@@ -16,16 +16,16 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 AAR_URL="https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.2/sherpa-onnx-2.0.2.aar"
 AAR_SHA256="6420cfb86c2ef8462dadd77b2202b7430487bdfb2bc715e9ce2864871209a80e"
 
-MODEL_URL="https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-whisper-tiny.tar.bz2"
-MODEL_SHA256="c46116994e539aa165266d96b325252728429c12535eb9d8b6a2b10f129e66b1"
-
-ENCODER_SHA256="d24fb083ae3b1041fc24e97971d60e280c9342201fbb67b0ab428a8b4a51a434"
-DECODER_SHA256="d2fece8dd42771f1df975c6c0445770d0c292bf7547c2cae04a6c0cc57540925"
-TOKENS_SHA256="b34b360dbb493e781e479794586d661700670d65564001f23024971d1f2fa126"
+# Omnilingual ASR 300M CTC int8 (Meta) — one model for 1600+ languages,
+# including Bengali in Bengali script. About 348 MB.
+MODEL_REPO="https://huggingface.co/csukuangfj/sherpa-onnx-omnilingual-asr-1600-languages-300M-ctc-int8-2025-11-12/resolve/main"
+MODEL_URL="$MODEL_REPO/model.int8.onnx"
+MODEL_SHA256="e7c4e54ee4c4c47829cc6667d5d00ed8ea7bef1dcfeef0fce766f77752a2726c"
+TOKENS_URL="$MODEL_REPO/tokens.txt"
+TOKENS_SHA256="a7a044c52cb29cbe8b0dc1953e92cefd4ca16b0ed968177b6beab21f9a7d0b31"
 
 AAR="$ROOT/app/libs/sherpa-onnx-2.0.2.aar"
 MODEL_DIR="$ROOT/app/src/main/assets/asr"
-MODEL_MEMBERS="sherpa-onnx-whisper-tiny/tiny-encoder.int8.onnx sherpa-onnx-whisper-tiny/tiny-decoder.int8.onnx sherpa-onnx-whisper-tiny/tiny-tokens.txt"
 
 hash_file() {
     if command -v sha256sum >/dev/null 2>&1; then
@@ -64,9 +64,8 @@ download() {
 }
 
 model_ready() {
-    verify "$MODEL_DIR/tiny-encoder.int8.onnx" "$ENCODER_SHA256" "Whisper encoder" &&
-        verify "$MODEL_DIR/tiny-decoder.int8.onnx" "$DECODER_SHA256" "Whisper decoder" &&
-        verify "$MODEL_DIR/tiny-tokens.txt" "$TOKENS_SHA256" "Whisper tokens"
+    verify "$MODEL_DIR/model.int8.onnx" "$MODEL_SHA256" "Omnilingual model" &&
+        verify "$MODEL_DIR/tokens.txt" "$TOKENS_SHA256" "Omnilingual tokens"
 }
 
 aar_ready() {
@@ -79,7 +78,7 @@ if ! command -v curl >/dev/null 2>&1; then
 fi
 
 if aar_ready && model_ready; then
-    echo "Speech engine and Whisper Tiny model are already present and verified."
+    echo "Speech engine and Omnilingual ASR model are already present and verified."
     exit 0
 fi
 
@@ -99,18 +98,19 @@ if ! aar_ready; then
     echo "Installed $AAR"
 fi
 
-if ! model_ready; then
-    download "$MODEL_URL" "$TMP/sherpa-onnx-whisper-tiny.tar.bz2"
-    verify "$TMP/sherpa-onnx-whisper-tiny.tar.bz2" "$MODEL_SHA256" "Whisper Tiny archive"
-    # Only the three int8 files are needed; the archive also contains larger
-    # float models and test audio that the app never uses.
-    # shellcheck disable=SC2086
-    tar -xjf "$TMP/sherpa-onnx-whisper-tiny.tar.bz2" -C "$TMP" $MODEL_MEMBERS
-    cp "$TMP/sherpa-onnx-whisper-tiny/tiny-encoder.int8.onnx" "$MODEL_DIR/"
-    cp "$TMP/sherpa-onnx-whisper-tiny/tiny-decoder.int8.onnx" "$MODEL_DIR/"
-    cp "$TMP/sherpa-onnx-whisper-tiny/tiny-tokens.txt" "$MODEL_DIR/"
-    model_ready
-    echo "Installed the Whisper Tiny int8 model in $MODEL_DIR"
+if ! verify "$MODEL_DIR/model.int8.onnx" "$MODEL_SHA256" "Omnilingual model"; then
+    download "$MODEL_URL" "$TMP/model.int8.onnx"
+    verify "$TMP/model.int8.onnx" "$MODEL_SHA256" "Omnilingual model"
+    mv "$TMP/model.int8.onnx" "$MODEL_DIR/model.int8.onnx"
+    echo "Installed the Omnilingual ASR model in $MODEL_DIR"
 fi
 
+if ! verify "$MODEL_DIR/tokens.txt" "$TOKENS_SHA256" "Omnilingual tokens"; then
+    download "$TOKENS_URL" "$TMP/tokens.txt"
+    verify "$TMP/tokens.txt" "$TOKENS_SHA256" "Omnilingual tokens"
+    mv "$TMP/tokens.txt" "$MODEL_DIR/tokens.txt"
+    echo "Installed the Omnilingual ASR tokens in $MODEL_DIR"
+fi
+
+model_ready
 echo "Speech assets are ready."

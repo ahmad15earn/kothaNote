@@ -1,20 +1,19 @@
 # KothaNote
 
-A quiet voice-notes app. One big mic button, no account, no clutter — speak now, read a clean
-transcript when you are online. Swipe up on the mic to type instead.
+A quiet voice-notes app. One big mic button, no account, no clutter — speak and the phone writes
+a clean transcript on the spot, with no internet. Swipe up on the mic to type instead.
 
 - **Android 7.0+** (`minSdk 24`)
 - **Real microphone recording** with pause and resume
-- **Record first, transcribe later** — audio is saved instantly; transcripts are fetched over
-  Wi-Fi or mobile data, and finish on their own when the connection returns
-- **Google Gemini transcription** (Fast or Best quality) with a free key you paste once
+- **On-device transcription** — speech becomes text on the phone itself, in about a second
+- **1,600+ languages** with Meta's Omnilingual ASR 300M CTC model, including Bengali in
+  Bengali script and English, with automatic language detection
+- **No key, no account, no server, no internet** — the model ships inside the APK
 - **Type mode** — swipe up on the mic to write a note by hand
 - **Playback** with seek, 1× / 1.5× / 2× speed, and progress
 - **Append** a new recording to an existing note
 - **Delete with Undo**, category filters, automatic titles, copy and share
 - **Export all text** to `Downloads/KothaNote/`
-- **No account, no KothaNote server** — only Google Gemini receives a recording, and only when
-  cloud transcription is set up
 - Light theme only — Poppins for English, Hind Siliguri for বাংলা
 - White background, ink `#2B2B2B`, muted `#8B8B88`, coral `#FF5A3C`
 
@@ -28,7 +27,7 @@ A fresh install starts with **no sample notes and no placeholder transcripts**.
 4. Optionally compare the download with **`KothaNote-debug.apk.sha256`**.
 
 The release asset is replaced on every successful build from `main`, so the same link always
-gives the newest APK. The APK also carries the on-device Whisper model, so it is about **124 MB**.
+gives the newest APK. The APK carries the whole speech model, so it is about **374 MB**.
 
 The workflow builds on **every push** and can also be started manually from
 **Actions → Build Android APK → Run workflow**. Run artifacts are best-effort because the
@@ -44,18 +43,19 @@ account's Actions artifact storage can be full; the release asset is the primary
 - A name in Settings; the home screen becomes **Notes of Ahmad** (or the name you type)
 - A seven-day usage chart in Settings, built from the days you saved a note
 - Voice-language switching by swiping the mic pill, or from Settings:
-  **বাংলা**, **English**, **Auto** (let Gemini detect the language)
+  **বাংলা**, **English**, **Auto** (the model detects the language itself)
 - Swipe **up** on the mic for **Type a note**; the phone keyboard handles Bangla or English
 - Real 16-bit mono WAV capture at 16 kHz (or the closest rate the phone supports)
 - Pause/resume without inserting silence into the recording
 - Live level meter driven by microphone amplitude
-- Nothing is transcribed at record time. The note appears immediately as **Waiting for internet**
-- When online and a Gemini key is saved, the queue sends the audio, shows progress, then fills
-  in the transcript. A note saved offline starts by itself when the connection returns or when
-  the app is opened again
-- Pause-aware chunks: audio is cut only at pauses of 0.9 s or more, so each natural break becomes
-  a paragraph; long recordings are split into 6-minute pieces for Gemini
-- Audio-only notes are kept when a transcript cannot be made; tap **Transcribe now** to retry
+- Transcription starts the moment recording stops: the sheet shows **Listening closely…** and the
+  finished note opens with its text already written
+- The model reads about 40 seconds per pass and cuts only at pauses of 0.9 s or more, so each
+  natural break becomes a paragraph
+- Bengali paragraphs end with `।`; English paragraphs get a capital letter and a full stop
+- Audio-only notes are kept when no speech is recognised; tap **Transcribe on this phone** to retry
+- Notes saved by older versions that were waiting for the internet are transcribed automatically
+  on this phone at startup
 - 44-bar seekable player, playback speed, copy, native Android share
 - Category changes, appending a new recording to an existing note
 - Toast messages, discard dialog, reduced-motion support, hardware back handling
@@ -63,31 +63,32 @@ account's Actions artifact storage can be full; the release asset is the primary
 - Export writes a UTF-8 text file through MediaStore on Android 10+ and through the legacy
   Downloads permission on Android 7–9
 
-## Cloud transcription
+## On-device speech
 
-Open **Settings → Cloud transcription**, tap **Get a free Gemini key**, and paste the key. The key
-is kept in app-private storage on the phone and never appears in the UI again. Choose **Fast**
-(`gemini-2.5-flash`, generous free tier) or **Best quality** (`gemini-2.5-pro`, slower).
+KothaNote uses **Meta's Omnilingual ASR 300M CTC int8** model through **sherpa-onnx**. It is a
+single 348 MB model that recognises 1,600+ languages, and it returns Bengali in Bengali script
+rather than a transliteration.
 
-Only the audio of a note you recorded is sent, only while a transcript is being made. There is no
-KothaNote server and no account. Without a key nothing leaves the phone, and recordings stay
-waiting until one is added.
+- The model file and its tokens live in `app/src/main/assets/asr/` and are loaded once per run.
+- Decoding is greedy CTC on the phone CPU with 2–4 threads; on a desktop test a 9-second Bengali
+  clip took 0.6 s (RTF ≈ 0.07).
+- Nothing is uploaded. The app has no `INTERNET` permission at all.
+- Speech language can be left on **Auto**; the model does not need to be told which language is
+  being spoken.
 
-The queue runs while the app is open (or when it comes back to the foreground). If Android closes
-the app, pending notes resume on the next launch with internet.
+The model has no punctuation of its own, so KothaNote adds it while writing the note: a danda for
+Bengali and a full stop (plus a capital letter) for Latin text.
 
 ## Permissions
 
 | Permission | Why |
 | --- | --- |
 | `RECORD_AUDIO` | Record voice notes |
-| `INTERNET` | Send a recording to Google Gemini for a transcript |
-| `ACCESS_NETWORK_STATE` | Notice when Wi-Fi or data comes back and start the queue |
 | `WRITE_EXTERNAL_STORAGE` (`maxSdkVersion=28`) | Save exported text on Android 7–9 only |
 | `VIBRATE` | Short haptic feedback |
 
-The app still has **no KothaNote server and no analytics**. Nothing is uploaded until you add a
-Gemini key and a recording is waiting for a transcript.
+There is **no KothaNote server, no analytics, and no network access**. Recordings, transcripts and
+settings stay on the phone.
 
 ## Build locally
 
@@ -109,7 +110,7 @@ powershell -ExecutionPolicy Bypass -File scripts\fetch-speech.ps1
 Both scripts download:
 
 - `sherpa-onnx-2.0.2.aar` from the official sherpa-onnx release
-- `sherpa-onnx-whisper-tiny.tar.bz2`, extracting only the int8 encoder, decoder, and tokens
+- `model.int8.onnx` and `tokens.txt` for Omnilingual ASR 300M CTC int8 from Hugging Face
 
 Every file is checked against a pinned SHA-256 before it is used. Existing verified files are
 kept, so repeated runs do not download again.
@@ -141,12 +142,12 @@ the download manageable.
 app/src/main/
 ├── AndroidManifest.xml             # microphone + legacy export permission; no INTERNET
 ├── java/com/kothanote/app/
-│   └── MainActivity.java           # WebView shell, recorder, Whisper bridge, playback, export
+│   └── MainActivity.java           # WebView shell, recorder, Omnilingual bridge, playback, export
 ├── assets/
 │   ├── index.html                  # offline UI shell
 │   ├── app.js                      # real recording/transcription/player UI logic
 │   ├── bubble.png                  # hand-drawn speech bubble artwork
-│   ├── asr/                        # fetched Whisper Tiny int8 model (not committed)
+│   ├── asr/                        # fetched Omnilingual int8 model (not committed)
 │   └── fonts/                      # bundled Poppins + Hind Siliguri WOFF2
 └── res/                            # light theme, launcher icons, splash
 ```
@@ -171,7 +172,7 @@ routing.
 
 - **sherpa-onnx 2.0.2** — Apache-2.0
 - **ONNX Runtime** (bundled by sherpa-onnx) — MIT
-- **Whisper Tiny int8 model** — MIT (OpenAI Whisper)
+- **Omnilingual ASR 300M CTC int8 model** — Apache-2.0 (Meta)
 - **Poppins** — SIL Open Font License 1.1
 - **Hind Siliguri** — SIL Open Font License 1.1
 

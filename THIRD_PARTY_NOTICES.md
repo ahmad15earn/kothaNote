@@ -23,17 +23,19 @@ ONNX Runtime native libraries for `arm64-v8a` and `armeabi-v7a`.
 
 ONNX Runtime is distributed inside the sherpa-onnx AAR.
 
-## OpenAI Whisper Tiny (int8)
+## Meta Omnilingual ASR 300M (CTC, int8)
 
-- Model: `whisper-tiny` multilingual, quantized to int8
-- Copyright: OpenAI and Whisper contributors
-- License: MIT
-- Source: https://github.com/openai/whisper
-- Model files: https://github.com/k2-fsa/sherpa-onnx/releases/tag/asr-models
-  (`sherpa-onnx-whisper-tiny.tar.bz2`)
+- Model: `omnilasr` 300M CTC, quantized to int8, packaged for sherpa-onnx
+- Copyright: Meta Platforms, Inc. and affiliates
+- License: Apache License 2.0
+- Source: https://github.com/facebookresearch/omnilingual-asr
+- Model files:
+  https://huggingface.co/csukuangfj/sherpa-onnx-omnilingual-asr-1600-languages-300M-ctc-int8-2025-11-12
+- License text: https://www.apache.org/licenses/LICENSE-2.0
 
-The app bundles only `tiny-encoder.int8.onnx`, `tiny-decoder.int8.onnx`, and `tiny-tokens.txt`
-from the official sherpa-onnx model archive.
+The app bundles `model.int8.onnx` and `tokens.txt` from the sherpa-onnx conversion of the model.
+It recognises 1,600+ languages, including Bengali in Bengali script, and runs entirely on the
+phone.
 
 ## Poppins
 

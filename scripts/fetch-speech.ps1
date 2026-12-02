@@ -1,4 +1,4 @@
-# Fetch the exact speech engine and Whisper Tiny model used by KothaNote.
+# Fetch the exact speech engine and on-device ASR model used by KothaNote.
 #
 # The AAR and model are large binary files, so they are not committed to git.
 # Run this once before the first Windows build:
@@ -16,20 +16,16 @@ $Root = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 $AarUrl = "https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.2/sherpa-onnx-2.0.2.aar"
 $AarSha256 = "6420cfb86c2ef8462dadd77b2202b7430487bdfb2bc715e9ce2864871209a80e"
 
-$ModelUrl = "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-whisper-tiny.tar.bz2"
-$ModelSha256 = "c46116994e539aa165266d96b325252728429c12535eb9d8b6a2b10f129e66b1"
-
-$EncoderSha256 = "d24fb083ae3b1041fc24e97971d60e280c9342201fbb67b0ab428a8b4a51a434"
-$DecoderSha256 = "d2fece8dd42771f1df975c6c0445770d0c292bf7547c2cae04a6c0cc57540925"
-$TokensSha256 = "b34b360dbb493e781e479794586d661700670d65564001f23024971d1f2fa126"
+# Omnilingual ASR 300M CTC int8 (Meta) — one model for 1600+ languages,
+# including Bengali in Bengali script. About 348 MB.
+$ModelRepo = "https://huggingface.co/csukuangfj/sherpa-onnx-omnilingual-asr-1600-languages-300M-ctc-int8-2025-11-12/resolve/main"
+$ModelUrl = "$ModelRepo/model.int8.onnx"
+$ModelSha256 = "e7c4e54ee4c4c47829cc6667d5d00ed8ea7bef1dcfeef0fce766f77752a2726c"
+$TokensUrl = "$ModelRepo/tokens.txt"
+$TokensSha256 = "a7a044c52cb29cbe8b0dc1953e92cefd4ca16b0ed968177b6beab21f9a7d0b31"
 
 $Aar = Join-Path $Root "app\libs\sherpa-onnx-2.0.2.aar"
 $ModelDir = Join-Path $Root "app\src\main\assets\asr"
-$ModelMembers = @(
-    "sherpa-onnx-whisper-tiny/tiny-encoder.int8.onnx",
-    "sherpa-onnx-whisper-tiny/tiny-decoder.int8.onnx",
-    "sherpa-onnx-whisper-tiny/tiny-tokens.txt"
-)
 
 function Get-Sha256([string]$Path) {
     return (Get-FileHash -Algorithm SHA256 -Path $Path).Hash.ToLowerInvariant()
@@ -67,13 +63,12 @@ function Test-Aar {
 }
 
 function Test-Model {
-    return (Test-FileHash (Join-Path $ModelDir "tiny-encoder.int8.onnx") $EncoderSha256 "Whisper encoder") -and
-        (Test-FileHash (Join-Path $ModelDir "tiny-decoder.int8.onnx") $DecoderSha256 "Whisper decoder") -and
-        (Test-FileHash (Join-Path $ModelDir "tiny-tokens.txt") $TokensSha256 "Whisper tokens")
+    return (Test-FileHash (Join-Path $ModelDir "model.int8.onnx") $ModelSha256 "Omnilingual model") -and
+        (Test-FileHash (Join-Path $ModelDir "tokens.txt") $TokensSha256 "Omnilingual tokens")
 }
 
 if ((Test-Aar) -and (Test-Model)) {
-    Write-Host "Speech engine and Whisper Tiny model are already present and verified." -ForegroundColor Green
+    Write-Host "Speech engine and Omnilingual ASR model are already present and verified." -ForegroundColor Green
     exit 0
 }
 
@@ -93,24 +88,22 @@ try {
         Write-Host "Installed $Aar"
     }
 
-    if (-not (Test-Model)) {
-        $archive = Join-Path $Temp "sherpa-onnx-whisper-tiny.tar.bz2"
-        Get-RemoteFile $ModelUrl $archive
-        Assert-FileHash $archive $ModelSha256 "Whisper Tiny archive"
+    $modelTarget = Join-Path $ModelDir "model.int8.onnx"
+    if (-not (Test-FileHash $modelTarget $ModelSha256 "Omnilingual model")) {
+        $tempModel = Join-Path $Temp "model.int8.onnx"
+        Get-RemoteFile $ModelUrl $tempModel
+        Assert-FileHash $tempModel $ModelSha256 "Omnilingual model"
+        Copy-Item -LiteralPath $tempModel -Destination $modelTarget -Force
+        Write-Host "Installed the Omnilingual ASR model in $ModelDir"
+    }
 
-        & tar -xjf $archive -C $Temp $ModelMembers
-        if ($LASTEXITCODE -ne 0) {
-            throw "Could not extract the Whisper Tiny archive (tar exit code $LASTEXITCODE)."
-        }
-
-        foreach ($name in @("tiny-encoder.int8.onnx", "tiny-decoder.int8.onnx", "tiny-tokens.txt")) {
-            Copy-Item -LiteralPath (Join-Path $Temp "sherpa-onnx-whisper-tiny\$name") -Destination (Join-Path $ModelDir $name) -Force
-        }
-
-        Assert-FileHash (Join-Path $ModelDir "tiny-encoder.int8.onnx") $EncoderSha256 "Whisper encoder"
-        Assert-FileHash (Join-Path $ModelDir "tiny-decoder.int8.onnx") $DecoderSha256 "Whisper decoder"
-        Assert-FileHash (Join-Path $ModelDir "tiny-tokens.txt") $TokensSha256 "Whisper tokens"
-        Write-Host "Installed the Whisper Tiny int8 model in $ModelDir"
+    $tokensTarget = Join-Path $ModelDir "tokens.txt"
+    if (-not (Test-FileHash $tokensTarget $TokensSha256 "Omnilingual tokens")) {
+        $tempTokens = Join-Path $Temp "tokens.txt"
+        Get-RemoteFile $TokensUrl $tempTokens
+        Assert-FileHash $tempTokens $TokensSha256 "Omnilingual tokens"
+        Copy-Item -LiteralPath $tempTokens -Destination $tokensTarget -Force
+        Write-Host "Installed the Omnilingual ASR tokens in $ModelDir"
     }
 
     Write-Host "Speech assets are ready." -ForegroundColor Green

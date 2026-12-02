@@ -52,7 +52,7 @@ jobs:
           path: |
             app/libs/sherpa-onnx-2.0.2.aar
             app/src/main/assets/asr
-          key: kotha-speech-v1-${{ runner.os }}-sherpa-2.0.2-whisper-tiny
+          key: kotha-speech-v1-${{ runner.os }}-sherpa-2.0.2-omnilingual-300m-ctc-int8
 
       - name: Fetch and verify on-device speech assets
         run: bash scripts/fetch-speech.sh
@@ -69,9 +69,8 @@ jobs:
           APK=app/build/outputs/apk/debug/app-debug.apk
           test -s "$APK"
           for asset in \
-            assets/asr/tiny-encoder.int8.onnx \
-            assets/asr/tiny-decoder.int8.onnx \
-            assets/asr/tiny-tokens.txt; do
+            assets/asr/model.int8.onnx \
+            assets/asr/tokens.txt; do
             unzip -l "$APK" "$asset" > /dev/null
           done
           unzip -l "$APK" "lib/arm64-v8a/libsherpa-onnx-jni.so" > /dev/null
@@ -97,9 +96,10 @@ jobs:
           - APK size: ${SIZE_MB} MB
           - SHA-256: \`${SHA256}\`
           - Android 7.0+ (arm64-v8a and armeabi-v7a)
-          - Recordings are saved first and transcribed later. With a free Google
-            Gemini key, transcripts are made over Wi-Fi or mobile data; without
-            one, nothing leaves the phone.
+          - Speech to text runs entirely on the phone with Meta's Omnilingual
+            ASR model. It reads 1,600+ languages, including Bengali, and needs
+            no key, no account, and no internet.
+          - Recording, typing, playback, export and settings all work offline.
 
           Download **KothaNote-debug.apk** below. The matching checksum is in **KothaNote-debug.apk.sha256**.
           EOF
